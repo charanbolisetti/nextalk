@@ -9,7 +9,7 @@ let socketToken: string | null = null;
 export const useSocket = () => {
   const { token } = useAuthStore();
   const {
-    addMessage, setTyping, setUserOnline, updateMessageReadBy,
+    addMessage, setTyping, setUserOnline, updateMessageReadBy, updateMessage, deleteMessage,
   } = useChatStore();
   const socketRef = useRef<Socket | null>(null);
 
@@ -47,6 +47,10 @@ export const useSocket = () => {
 
     socket.on('message:new', ({ room, ...message }: any) => {
       addMessage(room || message.room, message);
+      const currentUser = useAuthStore.getState().user;
+      if (message.sender?._id !== currentUser?._id && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification(message.sender?.username || 'New message', { body: message.type === 'image' ? 'Sent an image' : message.content });
+      }
     });
 
     socket.on('typing:start', ({ userId, username, roomId }: any) => {
@@ -64,6 +68,9 @@ export const useSocket = () => {
     socket.on('message:read', ({ messageIds, userId, roomId }: any) => {
       updateMessageReadBy(roomId, messageIds, userId);
     });
+    socket.on('message:reaction', ({ roomId, messageId, reactions }: any) => updateMessage(roomId, messageId, { reactions } as any));
+    socket.on('message:updated', ({ roomId, messageId, content, editedAt }: any) => updateMessage(roomId, messageId, { content, editedAt }));
+    socket.on('message:deleted', ({ roomId, messageId }: any) => deleteMessage(roomId, messageId));
 
     return () => {
       socket.off('message:new');
@@ -71,6 +78,9 @@ export const useSocket = () => {
       socket.off('typing:stop');
       socket.off('user:online');
       socket.off('message:read');
+      socket.off('message:reaction');
+      socket.off('message:updated');
+      socket.off('message:deleted');
     };
   }, [token]);
 

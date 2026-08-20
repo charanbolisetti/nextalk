@@ -14,6 +14,16 @@
   ::-webkit-scrollbar-thumb { @apply bg-primary-600 rounded-full; }
 }
 
+/* User-selectable light theme; utility overrides keep the existing component system intact. */
+.theme-light body { background: #f7f8fc; color: #1f2937; }
+.theme-light .bg-dark-900 { background-color: #f7f8fc !important; }
+.theme-light .bg-dark-800 { background-color: #ffffff !important; }
+.theme-light .bg-dark-700 { background-color: #f1f5f9 !important; }
+.theme-light .bg-dark-600 { background-color: #e2e8f0 !important; }
+.theme-light .border-dark-600 { border-color: #dbe2ea !important; }
+.theme-light .text-white { color: #172033 !important; }
+.theme-light .text-gray-100, .theme-light .text-gray-200, .theme-light .text-gray-300 { color: #334155 !important; }
+
 @layer components {
   .btn-primary {
     @apply bg-primary-600 hover:bg-primary-700 text-white font-medium px-4 py-2 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;

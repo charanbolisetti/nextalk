@@ -1,6 +1,7 @@
 const express = require('express');
 const Room = require('../models/Room');
 const Message = require('../models/Message');
+const User = require('../models/User');
 const auth = require('../middleware/auth');
 const router = express.Router();
 
@@ -77,6 +78,68 @@ router.get('/:id/messages', auth, async (req, res) => {
     res.json(messages.reverse());
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// POST /api/rooms/direct
+router.post('/direct', auth, async (req, res) => {
+  try {
+    const { userId } = req.body;
+    if (!userId) return res.status(400).json({ message: 'User is required' });
+
+    if (userId.toString() === req.user._id.toString()) {
+      return res.status(400).json({ message: 'You cannot start a DM with yourself' });
+    }
+
+    const targetUser = await User.findById(userId).select('username avatar');
+    if (!targetUser) return res.status(404).json({ message: 'User not found' });
+
+    const existingDirectRoom = await Room.findOne({
+      type: 'direct',
+      members: { $all: [req.user._id, userId], $size: 2 },
+    }).populate('members', 'username avatar isOnline lastSeen');
+
+    if (existingDirectRoom) {
+      return res.json(existingDirectRoom);
+    }
+
+    const directRoom = await Room.create({
+      name: targetUser.username,
+      description: `Direct messages with ${targetUser.username}`,
+      type: 'direct',
+      avatar: targetUser.avatar || '',
+      members: [req.user._id, userId],
+      admins: [req.user._id],
+      createdBy: req.user._id,
+    });
+
+    await directRoom.populate('members', 'username avatar isOnline lastSeen');
+    res.status(201).json(directRoom);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error', error: err.message });
+  }
+});
+
+// DELETE /api/rooms/:id
+router.delete('/:id', auth, async (req, res) => {
+  try {
+    const room = await Room.findById(req.params.id);
+    if (!room) return res.status(404).json({ message: 'Room not found' });
+
+    if (room.type !== 'direct') {
+      return res.status(400).json({ message: 'Only direct rooms can be removed this way' });
+    }
+
+    const isMember = room.members.some((memberId) => memberId.toString() === req.user._id.toString());
+    if (!isMember) {
+      return res.status(403).json({ message: 'Not a member of this room' });
+    }
+
+    await Message.deleteMany({ room: room._id });
+    await room.deleteOne();
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error', error: err.message });
   }
 });
 

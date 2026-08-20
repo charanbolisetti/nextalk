@@ -47,17 +47,23 @@ module.exports = (io) => {
     });
 
     // ── SEND MESSAGE ──
-    socket.on('message:send', async ({ roomId, content, type = 'text' }) => {
+    socket.on('message:send', async ({ roomId, content, type = 'text', replyTo = null }) => {
       try {
+        const room = await Room.findOne({ _id: roomId, members: userId });
+        if (!room) return socket.emit('error', { message: 'You are not a member of this room' });
+        const sender = await User.findById(userId).select('blockedUsers');
+        const blockedByMember = room.members.some((member) => member.toString() !== userId && sender.blockedUsers.some((blocked) => blocked.toString() === member.toString()));
+        if (blockedByMember) return socket.emit('error', { message: 'Unblock this user before messaging them.' });
         const message = await Message.create({
           room: roomId,
           sender: userId,
           content,
           type,
+          replyTo,
           readBy: [userId],
         });
 
-        await message.populate('sender', 'username avatar');
+        await message.populate('sender replyTo', 'username avatar content type');
         await Room.findByIdAndUpdate(roomId, {
           lastMessage: message._id,
           updatedAt: new Date(),
@@ -67,6 +73,37 @@ module.exports = (io) => {
       } catch (err) {
         socket.emit('error', { message: 'Could not send message' });
       }
+    });
+
+    socket.on('message:react', async ({ roomId, messageId, emoji }) => {
+      try {
+        if (!emoji || emoji.length > 12 || !await Room.exists({ _id: roomId, members: userId })) return;
+        const message = await Message.findOne({ _id: messageId, room: roomId });
+        if (!message) return;
+        const reaction = message.reactions.find((item) => item.emoji === emoji);
+        if (reaction) {
+          const hasReacted = reaction.users.some((id) => id.toString() === userId);
+          reaction.users = hasReacted ? reaction.users.filter((id) => id.toString() !== userId) : [...reaction.users, userId];
+          if (reaction.users.length === 0) message.reactions = message.reactions.filter((item) => item.emoji !== emoji);
+        } else message.reactions.push({ emoji, users: [userId] });
+        await message.save();
+        io.to(roomId).emit('message:reaction', { roomId, messageId, reactions: message.reactions });
+      } catch { socket.emit('error', { message: 'Could not update reaction' }); }
+    });
+
+    socket.on('message:edit', async ({ roomId, messageId, content }) => {
+      try {
+        if (!content?.trim()) return;
+        const message = await Message.findOneAndUpdate({ _id: messageId, room: roomId, sender: userId }, { content: content.trim(), editedAt: new Date() }, { new: true });
+        if (message) io.to(roomId).emit('message:updated', { roomId, messageId, content: message.content, editedAt: message.editedAt });
+      } catch { socket.emit('error', { message: 'Could not edit message' }); }
+    });
+
+    socket.on('message:delete', async ({ roomId, messageId }) => {
+      try {
+        const result = await Message.deleteOne({ _id: messageId, room: roomId, sender: userId });
+        if (result.deletedCount) io.to(roomId).emit('message:deleted', { roomId, messageId });
+      } catch { socket.emit('error', { message: 'Could not delete message' }); }
     });
 
     // ── TYPING INDICATORS ──
@@ -94,6 +131,34 @@ module.exports = (io) => {
         socket.emit('error', { message: 'Could not mark as read' });
       }
     });
+
+    // ── WEBRTC VOICE-CALL SIGNALING ──
+    // Audio never passes through this server. Socket.io only relays WebRTC's
+    // setup messages between the two members of a direct-message room.
+    const relayCallSignal = async (event, payload) => {
+      try {
+        const room = await Room.findOne({
+          _id: payload.roomId,
+          type: 'direct',
+          members: userId,
+        });
+        if (!room || room.members.length !== 2) {
+          return socket.emit('call:error', { message: 'Calls are available in direct messages only.' });
+        }
+        socket.to(payload.roomId).emit(event, {
+          ...payload,
+          caller: { userId, username: socket.username },
+        });
+      } catch {
+        socket.emit('call:error', { message: 'Could not process the call signal.' });
+      }
+    };
+
+    socket.on('call:offer', (payload) => relayCallSignal('call:offer', payload));
+    socket.on('call:answer', (payload) => relayCallSignal('call:answer', payload));
+    socket.on('call:ice-candidate', (payload) => relayCallSignal('call:ice-candidate', payload));
+    socket.on('call:end', (payload) => relayCallSignal('call:end', payload));
+    socket.on('call:reject', (payload) => relayCallSignal('call:reject', payload));
 
     // ── DISCONNECT ──
     socket.on('disconnect', async () => {
