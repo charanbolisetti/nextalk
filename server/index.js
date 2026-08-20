@@ -61,10 +61,7 @@ async function initSocketAdapter() {
 }
 
 async function start() {
-  await mongoose.connect(config.MONGODB_URI, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  });
+  await mongoose.connect(config.MONGODB_URI);
 
   logger.info('✅ MongoDB connected');
   await initSocketAdapter();

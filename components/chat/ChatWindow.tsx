@@ -8,11 +8,12 @@ import MessageInput from './MessageInput';
 import RoomHeader from './RoomHeader';
 import TypingIndicator from './TypingIndicator';
 
-export default function ChatWindow() {
+export default function ChatWindow({ onStartCall }: { onStartCall?: (room: any, kind: 'voice' | 'video') => void }) {
   const { activeRoom, messages, typingUsers } = useChatStore();
   const { user } = useAuthStore();
   const bottomRef = useRef<HTMLDivElement>(null);
   const [hasScrolled, setHasScrolled] = useState(false);
+  const [replyTo, setReplyTo] = useState<any>(null);
 
   const roomMessages = activeRoom ? (messages[activeRoom._id] || []) : [];
   const roomTyping = activeRoom ? (typingUsers[activeRoom._id] || []) : [];
@@ -41,7 +42,7 @@ export default function ChatWindow() {
 
   return (
     <div className="flex flex-col h-full bg-dark-900">
-      <RoomHeader room={activeRoom} />
+      <RoomHeader room={activeRoom} onStartCall={onStartCall} />
 
       {/* Messages */}
       <div
@@ -73,6 +74,7 @@ export default function ChatWindow() {
                 isOwn={message.sender._id === user?._id}
                 showAvatar={showAvatar}
                 currentUserId={user?._id || ''}
+                onReply={setReplyTo}
               />
             );
           })
@@ -83,7 +85,7 @@ export default function ChatWindow() {
         <div ref={bottomRef} />
       </div>
 
-      <MessageInput room={activeRoom} />
+      <MessageInput room={activeRoom} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} />
     </div>
   );
 }

@@ -12,6 +12,11 @@
 - ✍️ **Typing indicators** — real-time "X is typing..." with animated dots
 - 👥 **Group chat rooms** — create, join, and manage multiple rooms with member management
 - ✓✓ **Read receipts** — blue double-ticks when messages are read (WhatsApp-style)
+- ☎️ **One-to-one voice and video calls** — WebRTC calls in direct messages
+- ✨ **Rich conversations** — replies, reactions, editing, deleting, image sharing, and message search API
+- 🔔 **Desktop notifications** — opt-in alerts for messages and incoming calls
+- 🎨 **Personal themes** — light/dark mode saved locally
+- 🛡️ **Safety controls** — personal block list for direct-message contacts
 - 📱 **Responsive design** — mobile-first UI built with Tailwind CSS
 - ♿ **Accessible** — WCAG 2.1 compliant with ARIA labels, keyboard navigation, and screen reader support
 
@@ -137,6 +142,12 @@ Message state updates immediately on send before server confirmation — provide
 - Socket connections authenticated via JWT middleware
 - No client-side token exposure (headers only)
 - Input validation and sanitization on all routes
+
+## 📞 Calls in production
+
+Voice, video, and screen sharing require HTTPS outside localhost. Configure a TURN
+server using `NEXT_PUBLIC_TURN_URL`, `NEXT_PUBLIC_TURN_USERNAME`, and
+`NEXT_PUBLIC_TURN_CREDENTIAL` for reliable calls across restrictive networks.
 
 ## 📈 Performance
 

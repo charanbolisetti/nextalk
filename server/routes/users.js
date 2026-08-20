@@ -30,4 +30,23 @@ router.get('/', auth, async (req, res) => {
   }
 });
 
+// GET/POST /api/users/blocks — manage a personal block list
+router.get('/blocks', auth, async (req, res) => {
+  const user = await User.findById(req.user._id).populate('blockedUsers', 'username avatar');
+  res.json(user?.blockedUsers || []);
+});
+
+router.post('/:id/block', auth, async (req, res) => {
+  if (req.params.id === req.user._id.toString()) return res.status(400).json({ message: 'You cannot block yourself' });
+  const target = await User.findById(req.params.id);
+  if (!target) return res.status(404).json({ message: 'User not found' });
+  await User.findByIdAndUpdate(req.user._id, { $addToSet: { blockedUsers: target._id } });
+  res.json({ success: true });
+});
+
+router.delete('/:id/block', auth, async (req, res) => {
+  await User.findByIdAndUpdate(req.user._id, { $pull: { blockedUsers: req.params.id } });
+  res.json({ success: true });
+});
+
 module.exports = router;

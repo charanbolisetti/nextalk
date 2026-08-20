@@ -8,6 +8,9 @@ interface Message {
   type: string;
   readBy: string[];
   createdAt: string;
+  replyTo?: any;
+  reactions?: { emoji: string; users: string[] }[];
+  editedAt?: string;
 }
 
 interface Room {
@@ -32,6 +35,8 @@ interface ChatState {
   messages: Record<string, Message[]>;
   typingUsers: Record<string, TypingUser[]>;
   onlineUsers: Record<string, boolean>;
+  unreadCounts: Record<string, number>;
+  drafts: Record<string, string>;
   setRooms: (rooms: Room[]) => void;
   setActiveRoom: (room: Room | null) => void;
   addMessage: (roomId: string, message: Message) => void;
@@ -40,6 +45,13 @@ interface ChatState {
   setUserOnline: (userId: string, isOnline: boolean) => void;
   updateMessageReadBy: (roomId: string, messageIds: string[], userId: string) => void;
   addRoom: (room: Room) => void;
+  removeRoom: (roomId: string) => void;
+  markRoomRead: (roomId: string) => void;
+  incrementUnread: (roomId: string) => void;
+  setDraft: (roomId: string, value: string) => void;
+  clearDraft: (roomId: string) => void;
+  updateMessage: (roomId: string, messageId: string, changes: Partial<Message>) => void;
+  deleteMessage: (roomId: string, messageId: string) => void;
 }
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -48,25 +60,43 @@ export const useChatStore = create<ChatState>((set) => ({
   messages: {},
   typingUsers: {},
   onlineUsers: {},
+  unreadCounts: {},
+  drafts: {},
 
   setRooms: (rooms) => set({ rooms }),
-  setActiveRoom: (room) => set({ activeRoom: room }),
-  addRoom: (room) => set((s) => ({ rooms: [room, ...s.rooms] })),
-
+  setActiveRoom: (room) => set((s) => ({
+    activeRoom: room,
+    unreadCounts: room ? { ...s.unreadCounts, [room._id]: 0 } : s.unreadCounts,
+  })),
+  addRoom: (room) => set((s) => {
+    const exists = s.rooms.some((existing) => existing._id === room._id);
+    if (exists) {
+      return {
+        rooms: s.rooms.map((existing) => existing._id === room._id ? room : existing),
+      };
+    }
+    return { rooms: [room, ...s.rooms] };
+  }),
+  removeRoom: (roomId) =>
+    set((s) => ({
+      rooms: s.rooms.filter((room) => room._id !== roomId),
+      messages: Object.fromEntries(Object.entries(s.messages).filter(([id]) => id !== roomId)),
+      activeRoom: s.activeRoom?._id === roomId ? null : s.activeRoom,
+      unreadCounts: Object.fromEntries(Object.entries(s.unreadCounts).filter(([id]) => id !== roomId)),
+      drafts: Object.fromEntries(Object.entries(s.drafts).filter(([id]) => id !== roomId)),
+    })),
   addMessage: (roomId, message) =>
     set((s) => {
-      const existing = s.messages[roomId] || [];
-      // Remove optimistic message with same temp ID if it exists
-      const filtered = existing.filter(m => !(m._id === message._id && m._id.startsWith('temp-')));
-      // Also remove any optimistic messages with same content sent within 1 second
-      const deduped = filtered.filter(m => 
-        !(m._id.startsWith('temp-') && m.content === message.content && 
-          new Date(m.createdAt).getTime() > new Date(message.createdAt).getTime() - 1000)
-      );
+      const roomAlreadyActive = s.activeRoom?._id === roomId;
+      const currentUnread = s.unreadCounts[roomId] || 0;
       return {
         messages: {
           ...s.messages,
-          [roomId]: [...deduped, message],
+          [roomId]: [...(s.messages[roomId] || []), message],
+        },
+        unreadCounts: {
+          ...s.unreadCounts,
+          [roomId]: roomAlreadyActive ? 0 : currentUnread + 1,
         },
         rooms: s.rooms.map((r) =>
           r._id === roomId ? { ...r, lastMessage: message, updatedAt: message.createdAt } : r
@@ -103,4 +133,34 @@ export const useChatStore = create<ChatState>((set) => ({
         ),
       },
     })),
+
+  markRoomRead: (roomId) =>
+    set((s) => ({
+      unreadCounts: {
+        ...s.unreadCounts,
+        [roomId]: 0,
+      },
+    })),
+
+  incrementUnread: (roomId) =>
+    set((s) => ({
+      unreadCounts: {
+        ...s.unreadCounts,
+        [roomId]: (s.unreadCounts[roomId] || 0) + 1,
+      },
+    })),
+
+  setDraft: (roomId, value) =>
+    set((s) => ({ drafts: { ...s.drafts, [roomId]: value } })),
+
+  clearDraft: (roomId) =>
+    set((s) => ({
+      drafts: Object.fromEntries(Object.entries(s.drafts).filter(([id]) => id !== roomId)),
+    })),
+  updateMessage: (roomId, messageId, changes) => set((s) => ({
+    messages: { ...s.messages, [roomId]: (s.messages[roomId] || []).map((message) => message._id === messageId ? { ...message, ...changes } : message) },
+  })),
+  deleteMessage: (roomId, messageId) => set((s) => ({
+    messages: { ...s.messages, [roomId]: (s.messages[roomId] || []).filter((message) => message._id !== messageId) },
+  })),
 }));
